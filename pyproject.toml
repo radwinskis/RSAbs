@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "RSAbs"
+version = "2.0.0"
+description = "Reflectance Spectroscopy Absorption Detection, Characterization, and Mineral Identification"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Mark Radwin", email = "markradwin@gmail.com" },
+]
+requires-python = ">=3.9"
+keywords = ["REFLECTANCE", "SPECTROSCOPY", "HYPERSPECTRAL", "ABSORPTION", "USGS", "MINERALOGY"]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pandas>=2.0",
+    "matplotlib>=3.7",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+[project.scripts]
+rsabs-viewer = "RSAbs.viewer:main"
+
+[project.urls]
+Homepage = "https://github.com/radwinskis/RSAbs"
+
+[tool.setuptools.packages.find]
+include = ["RSAbs", "RSAbs.*"]
+
+[tool.setuptools.package-data]
+RSAbs = ["data/*.csv.gz"]
