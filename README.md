@@ -120,12 +120,12 @@ When candidates belong to overlapping mineral groups, targeted rules refine scor
   - Hydration ratio $D_{1900}/D_{2200}$ and $\text{FWHM}_{2200}$ separate montmorillonite (> 1.1), illite (0.35 to 1.1, broader FWHM), and muscovite (< 0.35, sharp $\text{FWHM} < 45\text{ nm}$) when `2165 nm` is absent and no hydrated sulfate owns the `1940 nm` band (Post & Noble, 1993; Duke, 1994; Doublier et al., 2010).
 - **Carbonates (`Aragonite`, `Dolomite`, `Calcite`):** Discriminated by sub-band $\text{CO}_3^{2-}$ position (< 2318 nm aragonite, 2318 to 2328 nm dolomite, >= 2332 nm calcite; Gaffey, 1986).
 - **Fe3+ Oxides & Sulfates (`Hematite`, `Goethite`, `Jarosite`):** Discriminated using the 850 to 960 nm crystal-field band (< 890 nm hematite vs. 895 to 935 nm goethite; Sherman & Waite, 1985) and 2255 to 2275 nm Fe-OH + 905 to 955 nm for jarosite (Swayze et al., 2000), intentionally avoiding the noisy ~400 nm UV/blue edge.
-
+![Demo Spectra Mineral Identification](docs/figures/fig3_demo_minerals.png)
 #### Stage 3: Iterative Residual Scoring (`suppress_subsets=True`)
 After selecting the highest-scoring mineral (#1), `RSAbs` marks its matched observed bands as **explained** and re-scores all remaining candidates **solely on unexplained bands** (`residual_score >= min_residual_score=0.12`). Secondary candidates whose matched bands are already accounted for by higher-scoring minerals are suppressed, while genuine secondary phases that explain remaining features (e.g., aragonite `2314 nm` or muscovite `2211 nm` alongside gypsum) are retained.
 
-#### Stage 4: Utah Geological Environment Presets (`environment=...`)
-To prevent exotic, geologically implausible phases from appearing due to coincidental overlap on weak bands, `identify_minerals()` supports `include_minerals`, `exclude_minerals`, and five built-in Utah depositional and geological environment presets (`ENVIRONMENT_PRESETS`):
+#### Stage 4: Geological Environment Presets (`environment=...`)
+To prevent exotic, geologically implausible phases from appearing due to coincidental overlap on weak bands, `identify_minerals()` supports `include_minerals`, `exclude_minerals`, and five built-in depositional and geological environment presets (`ENVIRONMENT_PRESETS`) which will be expanded in the future (currently based on localities present in Utah):
 
 | Environment Preset | Representative Utah Localities | Included Minerals (Matched to USGS `splib07a` LUT) |
 | :--- | :--- | :--- |
@@ -135,7 +135,7 @@ To prevent exotic, geologically implausible phases from appearing due to coincid
 | **`hydrothermal_alteration`** | Marysvale Volcanic Field, Tintic, Bingham Canyon | `Alunite`, `Alunite K-Na`, `Alunite0.35K + .65Na`, `Alunite0.66K + .34Na`, `Alunite0.73K + .27Na`, `Jarosite`, `Ammonio-Jarosite`, `Copiapite`, `Coquimbite`, `Schwertmannite`, `Gypsum`, `Anhydrite`, `Barite`, `Sulfur`, `Kaolinite`, `Dickite`, `Nacrite`, `Halloysite`, `Pyrophyllite`, `Diaspore`, `Topaz`, `Zunyite`, `Illite`, `Ammonio-Illite/Smect`, `Muscovite`, `Paragonite`, `Montmorillonite`, `Beidellite`, `Buddingtonite`, `Chlorite`, `Clinochlore`, `Epidote`, `Calcite`, `Dolomite`, `Rhodochrosite`, `Quartz`, `Opal`, `Chalcedony`, `Hematite`, `Goethite`, `Lepidocrocite`, `Limonite`, `Pyrite`, `Malachite`, `Azurite`, `Chrysocolla` |
 | **`marine_carbonate`** | Wasatch, Oquirrh, Confusion Range, Phosphoria Fm | `Calcite`, `Dolomite`, `Aragonite`, `Siderite`, `Quartz`, `Chert`, `Chalcedony`, `Fluorapatite`, `Hydroxyl-Apatite`, `Chlorapatite`, `Illite`, `Kaolinite`, `Glauconite`, `Muscovite`, `Chlorite`, `Goethite`, `Hematite`, `Pyrite` |
 
-![Demo Spectra Mineral Identification](docs/figures/fig3_demo_minerals.png)
+
 
 ---
 
