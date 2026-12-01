@@ -32,7 +32,7 @@ from .preprocessing import (
 from .viewer import RSAbsViewer, launch_viewer
 from .visualization import plot_spectra
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 __all__ = [
     "RSAbs",

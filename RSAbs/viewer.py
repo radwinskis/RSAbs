@@ -8,20 +8,39 @@ or ``RSAbs.launch_viewer()``, or from the command line:
 """
 
 import argparse
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
 
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 
 from .core import SpectralAnalyzer
 from .visualization import plot_spectra
+
+
+def _import_tk():
+    """Lazy-import Tkinter and Matplotlib TkAgg backend so headless Linux imports succeed."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog, messagebox, ttk
+        from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+    except ImportError as exc:
+        raise ImportError(
+            "The RSAbs desktop viewer requires Tkinter and a working display/X11 library. "
+            "Use sa.plot() for headless/notebook environments."
+        ) from exc
+    return tk, filedialog, messagebox, ttk, FigureCanvasTkAgg, NavigationToolbar2Tk
 
 
 class RSAbsViewer:
     """Interactive Tkinter + Matplotlib desktop application for RSAbs spectra."""
 
     def __init__(self, master, analyzer=None):
+        tk, filedialog, messagebox, ttk, FigureCanvasTkAgg, NavigationToolbar2Tk = _import_tk()
+        self._tk = tk
+        self._filedialog = filedialog
+        self._messagebox = messagebox
+        self._ttk = ttk
+        self._FigureCanvasTkAgg = FigureCanvasTkAgg
+        self._NavigationToolbar2Tk = NavigationToolbar2Tk
+
         self.master = master
         self.master.title("RSAbs Spectral Viewer")
         self.master.geometry("1180x720")
@@ -37,6 +56,8 @@ class RSAbsViewer:
             self.redraw()
 
     def _build_ui(self):
+        tk = self._tk
+        ttk = self._ttk
         outer = ttk.Frame(self.master, padding=6)
         outer.pack(fill=tk.BOTH, expand=True)
 
@@ -45,8 +66,8 @@ class RSAbsViewer:
         left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         self.fig, self.ax = plt.subplots(figsize=(9, 5.5))
-        self.canvas = FigureCanvasTkAgg(self.fig, master=left)
-        self.toolbar = NavigationToolbar2Tk(self.canvas, left)
+        self.canvas = self._FigureCanvasTkAgg(self.fig, master=left)
+        self.toolbar = self._NavigationToolbar2Tk(self.canvas, left)
         self.toolbar.update()
         self.toolbar.pack(side=tk.TOP, fill=tk.X)
         self.canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
@@ -158,7 +179,7 @@ class RSAbsViewer:
             self.status_var.set(f"Wavelength: {event.xdata:.1f} nm  |  Reflectance: {event.ydata:.4f}")
 
     def open_csv(self):
-        path = filedialog.askopenfilename(
+        path = self._filedialog.askopenfilename(
             title="Open Spectra CSV",
             filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
         )
@@ -172,10 +193,10 @@ class RSAbsViewer:
             self._sync_bounds_from_analyzer()
             self.redraw()
         except Exception as exc:
-            messagebox.showerror("Error loading CSV", str(exc))
+            self._messagebox.showerror("Error loading CSV", str(exc))
 
     def export_plot(self):
-        path = filedialog.asksaveasfilename(
+        path = self._filedialog.asksaveasfilename(
             title="Save Plot (saves .jpg and .svg at 300 DPI)",
             defaultextension=".jpg",
             filetypes=[("JPEG / SVG", "*.jpg")],
@@ -253,6 +274,7 @@ def launch_viewer(spectra=None, continuum_removed=False, **kwargs):
     else:
         analyzer = SpectralAnalyzer(spectra, continuum_removed=continuum_removed, **kwargs)
 
+    tk, *_ = _import_tk()
     root = tk.Tk()
     RSAbsViewer(root, analyzer=analyzer)
     root.mainloop()
