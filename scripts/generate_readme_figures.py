@@ -77,10 +77,14 @@ def make_fig1_preprocessing():
 
 
 def make_fig2_feature_geometry():
-    w = np.arange(2050.0, 2351.0, 1.0)
+    w = np.arange(2080.0, 2361.0, 1.0)
     center = 2205.4
-    sigma = np.where(w < center, 12.0, 28.0)
+    sigma = np.where(w < center, 13.0, 26.0)
     cr = 1.0 - 0.36 * np.exp(-0.5 * ((w - center) / sigma) ** 2)
+    # Add subtle realistic shoulders at ~2158 nm and ~2312 nm so find_peaks bases sit at visual shoulders
+    cr += 0.002 * np.exp(-0.5 * ((w - 2158.0) / 8.0) ** 2)
+    cr += 0.002 * np.exp(-0.5 * ((w - 2312.0) / 10.0) ** 2)
+    cr = np.minimum(cr, 1.0)
 
     feats = extract_spectrum_features(w, cr, continuum_removed=True)
     f = feats.iloc[0]
@@ -92,7 +96,7 @@ def make_fig2_feature_geometry():
     # Shade left and right areas for asymmetry
     left_m = (w >= f["left_shoulder"]) & (w <= f["wavelength"])
     right_m = (w >= f["wavelength"]) & (w <= f["right_shoulder"])
-    ax.fill_between(w[left_m], cr[left_m], 1.0, color="darkcyan", alpha=0.20, label=f"Left Area (A_L)")
+    ax.fill_between(w[left_m], cr[left_m], 1.0, color="darkcyan", alpha=0.20, label="Left Area (A_L)")
     ax.fill_between(w[right_m], cr[right_m], 1.0, color="coral", alpha=0.20, label=f"Right Area (A_R), Asym = {f['asymmetry']:+.2f}")
 
     # Depth arrow
@@ -107,10 +111,10 @@ def make_fig2_feature_geometry():
 
     # FWHM line
     half_y = 1.0 - 0.5 * f["depth"]
-    ax.hlines(half_y, f["wavelength"] - 0.3 * f["fwhm"], f["wavelength"] + 0.7 * f["fwhm"], colors="forestgreen", linestyles="--", linewidth=2.0, label=f"FWHM = {f['fwhm']:.1f} nm")
+    ax.hlines(half_y, f["wavelength"] - 0.33 * f["fwhm"], f["wavelength"] + 0.67 * f["fwhm"], colors="forestgreen", linestyles="--", linewidth=2.0, label=f"FWHM = {f['fwhm']:.1f} nm")
 
-    ax.scatter([f["left_shoulder"], f["right_shoulder"]], [1.0, 1.0], color="darkslategrey", zorder=5, s=40, label="Left / Right Shoulders")
-    ax.set_xlim(2080, 2340)
+    ax.scatter([f["left_shoulder"], f["right_shoulder"]], [1.0, 1.0], color="darkslategrey", zorder=5, s=55, label=f"Shoulders ({f['left_shoulder']:.0f}, {f['right_shoulder']:.0f} nm)")
+    ax.set_xlim(2110, 2350)
     ax.set_ylim(0.58, 1.04)
     ax.xaxis.set_major_locator(ticker.MultipleLocator(50))
     ax.xaxis.set_minor_locator(ticker.MultipleLocator(10))
