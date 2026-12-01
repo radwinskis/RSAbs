@@ -26,6 +26,17 @@ flowchart LR
 
 `RSAbs` uses PEP 517 packaging via `pyproject.toml` and bundles the compressed USGS `splib07a` lookup tables directly inside `RSAbs/data/`.
 
+**PyPI (pip):**
+```bash
+pip install RSAbs
+```
+
+**Conda (conda-forge):**
+```bash
+conda install -c conda-forge rsabs
+```
+
+**From source (editable/development install):**
 ```bash
 git clone https://github.com/radwinskis/RSAbs.git
 cd RSAbs
