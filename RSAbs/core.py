@@ -320,6 +320,8 @@ class SpectralAnalyzer:
         include_minerals=None,
         exclude_minerals=None,
         library=None,
+        bad_bands=None,
+        downweight_anhydrous_water=True,
     ):
         """Match detected absorption features against the USGS mineral lookup table.
 
@@ -386,6 +388,8 @@ class SpectralAnalyzer:
             environment=environment,
             include_minerals=include_minerals,
             exclude_minerals=exclude_minerals,
+            bad_bands=bad_bands,
+            downweight_anhydrous_water=downweight_anhydrous_water,
         )
 
     def plot(

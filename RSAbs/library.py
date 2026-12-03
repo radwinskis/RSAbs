@@ -27,6 +27,65 @@ _CR_LUT_PATH = _DATA_DIR / "usgs_minerals_lut_cr.csv.gz"
 _RAW_LUT_PATH = _DATA_DIR / "usgs_minerals_lut_raw.csv.gz"
 _IDF_CACHE = {}
 
+ADSORBED_WATER_WINDOWS = ((1370.0, 1460.0), (1870.0, 1960.0))
+
+# Anhydrous minerals (excluding Fe-silicates such as pyroxenes/olivines that can
+# exhibit real crystal-field bands near ~1800-2000 nm) where ~1400/1900 nm lab
+# absorptions reflect adsorbed moisture or fluid inclusions rather than structure.
+ANHYDROUS_MINERALS = frozenset(
+    {
+        "aragonite", "calcite", "dolomite", "siderite", "magnesite",
+        "rhodochrosite", "strontianite", "witherite", "cerussite",
+        "anhydrite", "barite", "celestite", "anglesite", "thenardite",
+        "halite", "sylvite", "fluorite",
+        "quartz", "albite", "microcline", "orthoclase", "sanidine",
+        "anorthite", "oligoclase", "andesine", "labradorite", "bytownite",
+        "hematite", "nanohematite", "magnetite", "maghemite", "ilmenite",
+        "rutile", "corundum", "chromite", "pyrite", "galena", "sphalerite",
+        "chalcopyrite", "molybdenite",
+    }
+)
+
+
+def _resolve_bad_bands(bad_bands):
+    """Resolve ``bad_bands`` ('default', None, or intervals) to tuple of pairs."""
+    if bad_bands is None:
+        return None
+    if isinstance(bad_bands, str):
+        if bad_bands.lower() == "default":
+            from .preprocessing import DEFAULT_BAD_BANDS
+
+            return tuple((float(lo), float(hi)) for lo, hi in DEFAULT_BAD_BANDS)
+        raise ValueError("bad_bands string must be 'default'.")
+    return tuple((float(lo), float(hi)) for lo, hi in bad_bands)
+
+
+def _apply_reference_priors(lib_df, bad_bands=None, downweight_anhydrous_water=True):
+    """Filter masked bad bands and down-weight adsorbed H2O on anhydrous LUT rows."""
+    out = lib_df.copy()
+    resolved_bad = _resolve_bad_bands(bad_bands)
+    if resolved_bad:
+        w = out["wavelength"].to_numpy(dtype=float)
+        keep = np.ones(len(out), dtype=bool)
+        for lo, hi in resolved_bad:
+            keep &= ~((w >= lo) & (w <= hi))
+        out = out[keep].copy()
+
+    if out.empty:
+        out["_diag_mult"] = np.empty(0, dtype=float)
+        return out
+
+    mult = np.ones(len(out), dtype=float)
+    if downweight_anhydrous_water:
+        w = out["wavelength"].to_numpy(dtype=float)
+        is_anhyd = out["mineral"].str.lower().isin(ANHYDROUS_MINERALS).to_numpy()
+        in_h2o = np.zeros(len(out), dtype=bool)
+        for lo, hi in ADSORBED_WATER_WINDOWS:
+            in_h2o |= (w >= lo) & (w <= hi)
+        mult[is_anhyd & in_h2o] = 0.05
+    out["_diag_mult"] = mult
+    return out
+
 
 # Literature-grounded mineral assemblages for representative Utah depositional
 # and geological environments (all names match USGS splib07a LUT entries).
@@ -320,7 +379,12 @@ def _score_spectrum_against_reference(
     ref_idf = _get_idf_for_wavelengths(ref_w, idf_map, bin_width_nm)
 
     obs_imp = obs_d * obs_idf
-    ref_imp = ref_d * ref_idf
+    ref_mult = (
+        ref_df["_diag_mult"].to_numpy(dtype=float)
+        if "_diag_mult" in ref_df.columns
+        else np.ones(len(ref_w), dtype=float)
+    )
+    ref_imp = ref_d * ref_idf * ref_mult
     obs_weights = obs_imp / max(obs_imp.sum(), 1e-12)
     ref_weights = ref_imp / max(ref_imp.sum(), 1e-12)
 
@@ -582,6 +646,8 @@ def identify_minerals(
     environment=None,
     include_minerals=None,
     exclude_minerals=None,
+    bad_bands=None,
+    downweight_anhydrous_water=True,
 ):
     """Identify candidate minerals by matching absorption features to USGS splib07a.
 
@@ -674,9 +740,22 @@ def identify_minerals(
     if obs.empty or lib.empty:
         return pd.DataFrame(columns=cols)
 
+    resolved_bad = _resolve_bad_bands(bad_bands)
+    lib = _apply_reference_priors(
+        lib,
+        bad_bands=resolved_bad,
+        downweight_anhydrous_water=downweight_anhydrous_water,
+    )
+    if lib.empty:
+        return pd.DataFrame(columns=cols)
+
     # Compute IDF on the full library before domain filtering so diagnostic
     # specificity weights remain globally calibrated across all 224 minerals.
-    cache_key = ("default", bool(continuum_removed), wavelength_range) if is_default else None
+    cache_key = (
+        ("default", bool(continuum_removed), wavelength_range, resolved_bad)
+        if is_default
+        else None
+    )
     if cache_key is not None and cache_key in _IDF_CACHE:
         idf_map, bin_width_nm = _IDF_CACHE[cache_key]
     else:
