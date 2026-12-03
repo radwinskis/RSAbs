@@ -362,6 +362,11 @@ class SpectralAnalyzer:
             exclude_minerals: Optional blacklist of mineral names.
             library: Optional custom mineral feature lookup table. If None,
                 uses the embedded USGS ``splib07a`` Minerals lookup table.
+            bad_bands: Optional atmospheric water-vapor intervals (``'default'`` or
+                sequence of ``(lo, hi)`` nm tuples) to exclude from reference
+                diagnostic ranking and coverage checks. Defaults to ``None``.
+            downweight_anhydrous_water: If True (default), down-weights
+                ~1400/1900 nm adsorbed H2O bands on anhydrous minerals.
 
         Returns:
             pd.DataFrame: Ranked mineral identification results per sample.

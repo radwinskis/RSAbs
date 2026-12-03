@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "RSAbs"
-version = "2.0.1"
+version = "2.1.0"
 description = "Reflectance Spectroscopy Absorption Detection, Characterization, and Mineral Identification"
 readme = "README.md"
 license = { text = "MIT" }

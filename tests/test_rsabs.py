@@ -293,6 +293,41 @@ class TestRSAbsCore(unittest.TestCase):
             self.assertEqual(len(ax2.lines) > 2, True)
             plt.close(fig2)
 
+    def test_anhydrous_water_downweight_aragonite(self):
+        """Anhydrous minerals deprioritize adsorbed H2O bands in diagnostic ranking."""
+        from RSAbs.library import _apply_reference_priors, load_usgs_library
+
+        lib = load_usgs_library(continuum_removed=True)
+        priors_on = _apply_reference_priors(lib, bad_bands=None, downweight_anhydrous_water=True)
+        ar = priors_on[priors_on["mineral"] == "Aragonite"].copy()
+        ar["imp"] = ar["depth"] * ar["_diag_mult"]
+        top_wvl = float(ar.sort_values("imp", ascending=False)["wavelength"].iloc[0])
+        self.assertAlmostEqual(top_wvl, 2315.186, places=2)
+
+    def test_bad_bands_reference_filtering_aragonite(self):
+        """bad_bands='default' filters atmospheric H2O bands from reference LUT."""
+        import pandas as pd
+        from RSAbs.library import identify_minerals
+
+        obs = pd.DataFrame(
+            {
+                "sample": ["s1", "s1"],
+                "wavelength": [2315.2, 1443.4],
+                "depth": [0.08, 0.03],
+                "fwhm": [30.0, 25.0],
+                "asymmetry": [0.0, 0.0],
+            }
+        )
+        res = identify_minerals(
+            obs,
+            continuum_removed=True,
+            include_minerals=["Aragonite"],
+            bad_bands="default",
+            min_score=0.25,
+        )
+        self.assertFalse(res.empty)
+        self.assertEqual(res.iloc[0]["mineral"], "Aragonite")
+
 
 if __name__ == "__main__":
     unittest.main()

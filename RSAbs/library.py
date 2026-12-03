@@ -384,7 +384,8 @@ def _score_spectrum_against_reference(
         if "_diag_mult" in ref_df.columns
         else np.ones(len(ref_w), dtype=float)
     )
-    ref_imp = ref_d * ref_idf * ref_mult
+    ref_imp = ref_d * ref_idf
+    ref_diag_imp = ref_imp * ref_mult
     obs_weights = obs_imp / max(obs_imp.sum(), 1e-12)
     ref_weights = ref_imp / max(ref_imp.sum(), 1e-12)
 
@@ -395,7 +396,7 @@ def _score_spectrum_against_reference(
     matched_pairs = []
     matched_wvls = []
 
-    ref_order = np.argsort(-ref_imp)
+    ref_order = np.argsort(-ref_diag_imp)
     used_obs = set()
 
     for r_i in ref_order:
@@ -700,6 +701,12 @@ def identify_minerals(
             mineral lists.
         include_minerals: Optional whitelist of mineral names to restrict to.
         exclude_minerals: Optional blacklist of mineral names to exclude.
+        bad_bands: Optional atmospheric water-vapor intervals (``'default'`` or
+            sequence of ``(lo, hi)`` nm tuples) to exclude from reference
+            diagnostic ranking and coverage checks. Defaults to ``None``.
+        downweight_anhydrous_water: If True (default), down-weights ~1400/1900 nm
+            adsorbed H2O bands on non-Fe-silicate anhydrous minerals so they are
+            not promoted to #1 diagnostic features.
 
     Returns:
         pd.DataFrame: Ranked mineral candidates per sample with columns:

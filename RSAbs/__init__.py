@@ -13,6 +13,8 @@ from .features import (
     filter_features,
 )
 from .library import (
+    ADSORBED_WATER_WINDOWS,
+    ANHYDROUS_MINERALS,
     ENVIRONMENT_PRESETS,
     build_library_from_spectra,
     identify_minerals,
@@ -32,7 +34,7 @@ from .preprocessing import (
 from .viewer import RSAbsViewer, launch_viewer
 from .visualization import plot_spectra
 
-__version__ = "2.0.1"
+__version__ = "2.1.0"
 
 __all__ = [
     "RSAbs",
@@ -44,6 +46,8 @@ __all__ = [
     "resample_spectra",
     "SENSOR_PRESETS",
     "DEFAULT_BAD_BANDS",
+    "ADSORBED_WATER_WINDOWS",
+    "ANHYDROUS_MINERALS",
     "extract_spectrum_features",
     "extract_features",
     "filter_features",
