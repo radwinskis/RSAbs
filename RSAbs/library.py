@@ -63,6 +63,12 @@ def _resolve_bad_bands(bad_bands):
 def _apply_reference_priors(lib_df, bad_bands=None, downweight_anhydrous_water=True):
     """Filter masked bad bands and down-weight adsorbed H2O on anhydrous LUT rows."""
     out = lib_df.copy()
+    if "spectrum_id" in out.columns:
+        orig_counts = out.groupby("spectrum_id")["wavelength"].transform("count")
+    else:
+        orig_counts = pd.Series(len(out), index=out.index)
+    out["_n_orig"] = orig_counts
+
     resolved_bad = _resolve_bad_bands(bad_bands)
     if resolved_bad:
         w = out["wavelength"].to_numpy(dtype=float)
@@ -73,7 +79,17 @@ def _apply_reference_priors(lib_df, bad_bands=None, downweight_anhydrous_water=T
 
     if out.empty:
         out["_diag_mult"] = np.empty(0, dtype=float)
+        out["_exp_min_cap"] = np.empty(0, dtype=np.int32)
         return out
+
+    if resolved_bad and "spectrum_id" in out.columns:
+        after_counts = out.groupby("spectrum_id")["wavelength"].transform("count")
+        masked_down = (out["_n_orig"] >= 3) & (after_counts < 3)
+        out["_exp_min_cap"] = np.where(
+            masked_down, np.maximum(2, after_counts), 3
+        ).astype(np.int32)
+    else:
+        out["_exp_min_cap"] = np.int32(3)
 
     mult = np.ones(len(out), dtype=float)
     if downweight_anhydrous_water:
@@ -473,8 +489,14 @@ def _score_spectrum_against_reference(
             score *= 0.65
 
     # Guard against 1- or 2-feature coincidental matches on multi-feature spectra
+    # without penalizing minerals whose >=3 bands were reduced by bad_bands.
     n_obs = len(obs_w)
-    expected_min_matches = min(3, n_obs)
+    ref_cap = (
+        int(ref_df["_exp_min_cap"].iloc[0])
+        if "_exp_min_cap" in ref_df.columns and len(ref_df) > 0
+        else 3
+    )
+    expected_min_matches = min(3, n_obs, ref_cap)
     if n_matched < expected_min_matches:
         score *= n_matched / expected_min_matches
 
