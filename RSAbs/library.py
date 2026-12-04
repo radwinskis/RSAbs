@@ -27,6 +27,108 @@ _CR_LUT_PATH = _DATA_DIR / "usgs_minerals_lut_cr.csv.gz"
 _RAW_LUT_PATH = _DATA_DIR / "usgs_minerals_lut_raw.csv.gz"
 _IDF_CACHE = {}
 
+ADSORBED_WATER_WINDOWS = ((1370.0, 1460.0), (1870.0, 1960.0))
+
+# Anhydrous minerals (excluding Fe-silicates such as pyroxenes/olivines that can
+# exhibit real crystal-field bands near ~1800-2000 nm) where ~1400/1900 nm lab
+# absorptions reflect adsorbed moisture or fluid inclusions rather than structure.
+ANHYDROUS_MINERALS = frozenset(
+    {
+        "aragonite", "calcite", "dolomite", "siderite", "magnesite",
+        "rhodochrosite", "strontianite", "witherite", "cerussite",
+        "anhydrite", "barite", "celestite", "anglesite", "thenardite",
+        "halite", "sylvite", "fluorite",
+        "quartz", "albite", "microcline", "orthoclase", "sanidine",
+        "anorthite", "oligoclase", "andesine", "labradorite", "bytownite",
+        "hematite", "nanohematite", "magnetite", "maghemite", "ilmenite",
+        "rutile", "corundum", "chromite", "pyrite", "galena", "sphalerite",
+        "chalcopyrite", "molybdenite",
+    }
+)
+
+# Literature-documented VSWIR-transparent / featureless minerals (Hunt, 1977;
+# Clark et al., 1990, 2003; Kokaly et al., 2017) lacking diagnostic VSWIR
+# electronic or vibrational bands.
+VSWIR_TRANSPARENT_MINERALS = frozenset(
+    {
+        "albite", "andesine", "anhydrite", "anorthite", "arsenopyrite",
+        "barite", "bytownite", "carbon black", "cassiterite", "celestite",
+        "chalcedony", "chalcopyrite", "chromite", "corundum", "galena",
+        "halite", "ilmenite", "labradorite", "magnetite", "microcline",
+        "nepheline", "oligoclase", "orthoclase", "perthite", "pyrite",
+        "pyrrhotite", "quartz", "rutile", "sphalerite", "thenardite",
+    }
+)
+
+# Canonical parent mineral normalization for compositional / REE / Fe-Mg sub-species
+PARENT_MINERAL_MAP = {
+    "alunite k-na": "Alunite",
+    "alunite0.35k + .65na": "Alunite",
+    "alunite0.66k + .34na": "Alunite",
+    "alunite0.73k + .27na": "Alunite",
+    "clinochlore fe": "Clinochlore",
+    "fluorapatite ree": "Fluorapatite",
+    "hornblende fe": "Hornblende",
+    "hornblende mg": "Hornblende",
+    "monazite ree": "Monazite",
+}
+
+
+def _resolve_bad_bands(bad_bands):
+    """Resolve ``bad_bands`` ('default', None, or intervals) to tuple of pairs."""
+    if bad_bands is None:
+        return None
+    if isinstance(bad_bands, str):
+        if bad_bands.lower() == "default":
+            from .preprocessing import DEFAULT_BAD_BANDS
+
+            return tuple((float(lo), float(hi)) for lo, hi in DEFAULT_BAD_BANDS)
+        raise ValueError("bad_bands string must be 'default'.")
+    return tuple((float(lo), float(hi)) for lo, hi in bad_bands)
+
+
+def _apply_reference_priors(lib_df, bad_bands=None, downweight_anhydrous_water=True):
+    """Filter masked bad bands and down-weight adsorbed H2O on anhydrous LUT rows."""
+    out = lib_df.copy()
+    if "spectrum_id" in out.columns:
+        orig_counts = out.groupby("spectrum_id")["wavelength"].transform("count")
+    else:
+        orig_counts = pd.Series(len(out), index=out.index)
+    out["_n_orig"] = orig_counts
+
+    resolved_bad = _resolve_bad_bands(bad_bands)
+    if resolved_bad:
+        w = out["wavelength"].to_numpy(dtype=float)
+        keep = np.ones(len(out), dtype=bool)
+        for lo, hi in resolved_bad:
+            keep &= ~((w >= lo) & (w <= hi))
+        out = out[keep].copy()
+
+    if out.empty:
+        out["_diag_mult"] = np.empty(0, dtype=float)
+        out["_exp_min_cap"] = np.empty(0, dtype=np.int32)
+        return out
+
+    if resolved_bad and "spectrum_id" in out.columns:
+        after_counts = out.groupby("spectrum_id")["wavelength"].transform("count")
+        masked_down = (out["_n_orig"] >= 3) & (after_counts < 3)
+        out["_exp_min_cap"] = np.where(
+            masked_down, np.maximum(2, after_counts), 3
+        ).astype(np.int32)
+    else:
+        out["_exp_min_cap"] = np.int32(3)
+
+    mult = np.ones(len(out), dtype=float)
+    if downweight_anhydrous_water:
+        w = out["wavelength"].to_numpy(dtype=float)
+        is_anhyd = out["mineral"].str.lower().isin(ANHYDROUS_MINERALS).to_numpy()
+        in_h2o = np.zeros(len(out), dtype=bool)
+        for lo, hi in ADSORBED_WATER_WINDOWS:
+            in_h2o |= (w >= lo) & (w <= hi)
+        mult[is_anhyd & in_h2o] = 0.05
+    out["_diag_mult"] = mult
+    return out
+
 
 # Literature-grounded mineral assemblages for representative Utah depositional
 # and geological environments (all names match USGS splib07a LUT entries).
@@ -320,7 +422,13 @@ def _score_spectrum_against_reference(
     ref_idf = _get_idf_for_wavelengths(ref_w, idf_map, bin_width_nm)
 
     obs_imp = obs_d * obs_idf
+    ref_mult = (
+        ref_df["_diag_mult"].to_numpy(dtype=float)
+        if "_diag_mult" in ref_df.columns
+        else np.ones(len(ref_w), dtype=float)
+    )
     ref_imp = ref_d * ref_idf
+    ref_diag_imp = ref_imp * ref_mult
     obs_weights = obs_imp / max(obs_imp.sum(), 1e-12)
     ref_weights = ref_imp / max(ref_imp.sum(), 1e-12)
 
@@ -331,7 +439,7 @@ def _score_spectrum_against_reference(
     matched_pairs = []
     matched_wvls = []
 
-    ref_order = np.argsort(-ref_imp)
+    ref_order = np.argsort(-ref_diag_imp)
     used_obs = set()
 
     for r_i in ref_order:
@@ -408,8 +516,14 @@ def _score_spectrum_against_reference(
             score *= 0.65
 
     # Guard against 1- or 2-feature coincidental matches on multi-feature spectra
+    # without penalizing minerals whose >=3 bands were reduced by bad_bands.
     n_obs = len(obs_w)
-    expected_min_matches = min(3, n_obs)
+    ref_cap = (
+        int(ref_df["_exp_min_cap"].iloc[0])
+        if "_exp_min_cap" in ref_df.columns and len(ref_df) > 0
+        else 3
+    )
+    expected_min_matches = min(3, n_obs, ref_cap)
     if n_matched < expected_min_matches:
         score *= n_matched / expected_min_matches
 
@@ -582,6 +696,10 @@ def identify_minerals(
     environment=None,
     include_minerals=None,
     exclude_minerals=None,
+    bad_bands=None,
+    downweight_anhydrous_water=True,
+    flag_vswir_transparent=True,
+    generalize_minerals=False,
 ):
     """Identify candidate minerals by matching absorption features to USGS splib07a.
 
@@ -634,6 +752,18 @@ def identify_minerals(
             mineral lists.
         include_minerals: Optional whitelist of mineral names to restrict to.
         exclude_minerals: Optional blacklist of mineral names to exclude.
+        bad_bands: Optional atmospheric water-vapor intervals (``'default'`` or
+            sequence of ``(lo, hi)`` nm tuples) to exclude from reference
+            diagnostic ranking and coverage checks. Defaults to ``None``.
+        downweight_anhydrous_water: If True (default), down-weights ~1400/1900 nm
+            adsorbed H2O bands on non-Fe-silicate anhydrous minerals so they are
+            not promoted to #1 diagnostic features.
+        flag_vswir_transparent: If True (default), adds a boolean
+            ``vswir_transparent`` column flagging minerals lacking diagnostic
+            VSWIR absorptions (Hunt, 1977; Clark et al., 1990, 2003).
+        generalize_minerals: If True, collapses compositional/REE/Fe-Mg
+            sub-species labels (e.g. ``Alunite0.35K + .65Na``) into parent
+            mineral names via :data:`PARENT_MINERAL_MAP`.
 
     Returns:
         pd.DataFrame: Ranked mineral candidates per sample with columns:
@@ -657,6 +787,8 @@ def identify_minerals(
         "diagnostic_wavelengths",
         "ref_spectrum_id",
     ]
+    if flag_vswir_transparent:
+        cols.append("vswir_transparent")
     if features_df is None or features_df.empty:
         return pd.DataFrame(columns=cols)
 
@@ -664,6 +796,11 @@ def identify_minerals(
     lib = load_usgs_library(continuum_removed=continuum_removed) if is_default else library.copy()
     if lib.empty:
         return pd.DataFrame(columns=cols)
+
+    if generalize_minerals:
+        lib["mineral"] = lib["mineral"].map(
+            lambda m: PARENT_MINERAL_MAP.get(str(m).lower(), str(m))
+        )
 
     obs = features_df[features_df["depth"] >= min_feature_depth].copy()
     if wavelength_range is not None:
@@ -674,9 +811,22 @@ def identify_minerals(
     if obs.empty or lib.empty:
         return pd.DataFrame(columns=cols)
 
+    resolved_bad = _resolve_bad_bands(bad_bands)
+    lib = _apply_reference_priors(
+        lib,
+        bad_bands=resolved_bad,
+        downweight_anhydrous_water=downweight_anhydrous_water,
+    )
+    if lib.empty:
+        return pd.DataFrame(columns=cols)
+
     # Compute IDF on the full library before domain filtering so diagnostic
     # specificity weights remain globally calibrated across all 224 minerals.
-    cache_key = ("default", bool(continuum_removed), wavelength_range) if is_default else None
+    cache_key = (
+        ("default", bool(continuum_removed), wavelength_range, resolved_bad, bool(generalize_minerals))
+        if is_default
+        else None
+    )
     if cache_key is not None and cache_key in _IDF_CACHE:
         idf_map, bin_width_nm = _IDF_CACHE[cache_key]
     else:
@@ -742,6 +892,11 @@ def identify_minerals(
                     "matched_wavelengths": ", ".join(str(w) for w in matched_wvls),
                     "diagnostic_wavelengths": ", ".join(str(w) for w in diag_wvls),
                     "ref_spectrum_id": spec_id,
+                    **(
+                        {"vswir_transparent": mineral.lower() in VSWIR_TRANSPARENT_MINERALS}
+                        if flag_vswir_transparent
+                        else {}
+                    ),
                     "_pair_details": pair_details,
                 }
 

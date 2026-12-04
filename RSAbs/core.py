@@ -320,6 +320,10 @@ class SpectralAnalyzer:
         include_minerals=None,
         exclude_minerals=None,
         library=None,
+        bad_bands=None,
+        downweight_anhydrous_water=True,
+        flag_vswir_transparent=True,
+        generalize_minerals=False,
     ):
         """Match detected absorption features against the USGS mineral lookup table.
 
@@ -360,6 +364,15 @@ class SpectralAnalyzer:
             exclude_minerals: Optional blacklist of mineral names.
             library: Optional custom mineral feature lookup table. If None,
                 uses the embedded USGS ``splib07a`` Minerals lookup table.
+            bad_bands: Optional atmospheric water-vapor intervals (``'default'`` or
+                sequence of ``(lo, hi)`` nm tuples) to exclude from reference
+                diagnostic ranking and coverage checks. Defaults to ``None``.
+            downweight_anhydrous_water: If True (default), down-weights
+                ~1400/1900 nm adsorbed H2O bands on anhydrous minerals.
+            flag_vswir_transparent: If True (default), adds a boolean
+                ``vswir_transparent`` column flagging VSWIR-featureless minerals.
+            generalize_minerals: If True, collapses compositional/REE/Fe-Mg
+                sub-species labels into parent mineral names.
 
         Returns:
             pd.DataFrame: Ranked mineral identification results per sample.
@@ -386,6 +399,10 @@ class SpectralAnalyzer:
             environment=environment,
             include_minerals=include_minerals,
             exclude_minerals=exclude_minerals,
+            bad_bands=bad_bands,
+            downweight_anhydrous_water=downweight_anhydrous_water,
+            flag_vswir_transparent=flag_vswir_transparent,
+            generalize_minerals=generalize_minerals,
         )
 
     def plot(
