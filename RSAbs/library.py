@@ -46,6 +46,33 @@ ANHYDROUS_MINERALS = frozenset(
     }
 )
 
+# Literature-documented VSWIR-transparent / featureless minerals (Hunt, 1977;
+# Clark et al., 1990, 2003; Kokaly et al., 2017) lacking diagnostic VSWIR
+# electronic or vibrational bands.
+VSWIR_TRANSPARENT_MINERALS = frozenset(
+    {
+        "albite", "andesine", "anhydrite", "anorthite", "arsenopyrite",
+        "barite", "bytownite", "carbon black", "cassiterite", "celestite",
+        "chalcedony", "chalcopyrite", "chromite", "corundum", "galena",
+        "halite", "ilmenite", "labradorite", "magnetite", "microcline",
+        "nepheline", "oligoclase", "orthoclase", "perthite", "pyrite",
+        "pyrrhotite", "quartz", "rutile", "sphalerite", "thenardite",
+    }
+)
+
+# Canonical parent mineral normalization for compositional / REE / Fe-Mg sub-species
+PARENT_MINERAL_MAP = {
+    "alunite k-na": "Alunite",
+    "alunite0.35k + .65na": "Alunite",
+    "alunite0.66k + .34na": "Alunite",
+    "alunite0.73k + .27na": "Alunite",
+    "clinochlore fe": "Clinochlore",
+    "fluorapatite ree": "Fluorapatite",
+    "hornblende fe": "Hornblende",
+    "hornblende mg": "Hornblende",
+    "monazite ree": "Monazite",
+}
+
 
 def _resolve_bad_bands(bad_bands):
     """Resolve ``bad_bands`` ('default', None, or intervals) to tuple of pairs."""
@@ -671,6 +698,8 @@ def identify_minerals(
     exclude_minerals=None,
     bad_bands=None,
     downweight_anhydrous_water=True,
+    flag_vswir_transparent=True,
+    generalize_minerals=False,
 ):
     """Identify candidate minerals by matching absorption features to USGS splib07a.
 
@@ -729,6 +758,12 @@ def identify_minerals(
         downweight_anhydrous_water: If True (default), down-weights ~1400/1900 nm
             adsorbed H2O bands on non-Fe-silicate anhydrous minerals so they are
             not promoted to #1 diagnostic features.
+        flag_vswir_transparent: If True (default), adds a boolean
+            ``vswir_transparent`` column flagging minerals lacking diagnostic
+            VSWIR absorptions (Hunt, 1977; Clark et al., 1990, 2003).
+        generalize_minerals: If True, collapses compositional/REE/Fe-Mg
+            sub-species labels (e.g. ``Alunite0.35K + .65Na``) into parent
+            mineral names via :data:`PARENT_MINERAL_MAP`.
 
     Returns:
         pd.DataFrame: Ranked mineral candidates per sample with columns:
@@ -752,6 +787,8 @@ def identify_minerals(
         "diagnostic_wavelengths",
         "ref_spectrum_id",
     ]
+    if flag_vswir_transparent:
+        cols.append("vswir_transparent")
     if features_df is None or features_df.empty:
         return pd.DataFrame(columns=cols)
 
@@ -759,6 +796,11 @@ def identify_minerals(
     lib = load_usgs_library(continuum_removed=continuum_removed) if is_default else library.copy()
     if lib.empty:
         return pd.DataFrame(columns=cols)
+
+    if generalize_minerals:
+        lib["mineral"] = lib["mineral"].map(
+            lambda m: PARENT_MINERAL_MAP.get(str(m).lower(), str(m))
+        )
 
     obs = features_df[features_df["depth"] >= min_feature_depth].copy()
     if wavelength_range is not None:
@@ -781,7 +823,7 @@ def identify_minerals(
     # Compute IDF on the full library before domain filtering so diagnostic
     # specificity weights remain globally calibrated across all 224 minerals.
     cache_key = (
-        ("default", bool(continuum_removed), wavelength_range, resolved_bad)
+        ("default", bool(continuum_removed), wavelength_range, resolved_bad, bool(generalize_minerals))
         if is_default
         else None
     )
@@ -850,6 +892,11 @@ def identify_minerals(
                     "matched_wavelengths": ", ".join(str(w) for w in matched_wvls),
                     "diagnostic_wavelengths": ", ".join(str(w) for w in diag_wvls),
                     "ref_spectrum_id": spec_id,
+                    **(
+                        {"vswir_transparent": mineral.lower() in VSWIR_TRANSPARENT_MINERALS}
+                        if flag_vswir_transparent
+                        else {}
+                    ),
                     "_pair_details": pair_details,
                 }
 

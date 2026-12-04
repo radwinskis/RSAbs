@@ -328,6 +328,57 @@ class TestRSAbsCore(unittest.TestCase):
         self.assertFalse(res.empty)
         self.assertEqual(res.iloc[0]["mineral"], "Aragonite")
 
+    def test_flag_vswir_transparent_and_generalize_minerals(self):
+        """vswir_transparent flags featureless minerals and generalize_minerals collapses sub-species."""
+        import pandas as pd
+        from RSAbs.library import identify_minerals, load_usgs_library
+
+        lib = load_usgs_library(continuum_removed=True)
+        qtz = lib[lib["mineral"] == "Quartz"].iloc[:2].copy()
+        obs_qtz = pd.DataFrame(
+            {
+                "sample": ["s1"] * len(qtz),
+                "wavelength": qtz["wavelength"].to_numpy(float),
+                "depth": qtz["depth"].to_numpy(float),
+                "fwhm": [30.0] * len(qtz),
+                "asymmetry": [0.0] * len(qtz),
+            }
+        )
+        res_qtz = identify_minerals(
+            obs_qtz,
+            continuum_removed=True,
+            include_minerals=["Quartz"],
+            flag_vswir_transparent=True,
+            min_ref_coverage=0.1,
+            require_top_diagnostic=False,
+            min_score=0.1,
+        )
+        self.assertFalse(res_qtz.empty)
+        self.assertTrue(bool(res_qtz.iloc[0]["vswir_transparent"]))
+
+        alu_sub = lib[lib["mineral"] == "Alunite0.35K + .65Na"].iloc[:3].copy()
+        obs_alu = pd.DataFrame(
+            {
+                "sample": ["s2"] * len(alu_sub),
+                "wavelength": alu_sub["wavelength"].to_numpy(float),
+                "depth": alu_sub["depth"].to_numpy(float),
+                "fwhm": [30.0] * len(alu_sub),
+                "asymmetry": [0.0] * len(alu_sub),
+            }
+        )
+        res_alu = identify_minerals(
+            obs_alu,
+            continuum_removed=True,
+            include_minerals=["Alunite0.35K + .65Na", "Alunite"],
+            generalize_minerals=True,
+            min_ref_coverage=0.2,
+            require_top_diagnostic=False,
+            min_score=0.2,
+        )
+        self.assertFalse(res_alu.empty)
+        self.assertEqual(res_alu.iloc[0]["mineral"], "Alunite")
+        self.assertFalse(bool(res_alu.iloc[0]["vswir_transparent"]))
+
 
 if __name__ == "__main__":
     unittest.main()
